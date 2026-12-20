@@ -53,3 +53,30 @@ async def save_verdict(
     await db.refresh(verdict)
 
     return verdict
+
+
+
+
+async def get_verdict_by_trial_id(db: AsyncSession, trial_id: int):
+    result = await db.execute(
+        select(Verdict).where(Verdict.trial_id == trial_id)
+    )
+
+    verdict = result.scalar_one_or_none()
+
+    if not verdict:
+        return None
+
+    return {
+        "id": verdict.id,
+        "trial_id": verdict.trial_id,
+        "outcome": verdict.outcome,
+        "accused": verdict.accused,
+        "prosecution_assessment": verdict.prosecution_assessment,
+        "defense_assessment": verdict.defense_assessment,
+        "evidence_considered": json.loads(verdict.evidence_considered),
+        "reasoning": verdict.reasoning,
+        "unresolved_questions": json.loads(verdict.unresolved_questions),
+        "limitations": json.loads(verdict.limitations),
+        "created_at": verdict.created_at,
+    }

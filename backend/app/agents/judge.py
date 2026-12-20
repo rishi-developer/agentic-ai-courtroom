@@ -197,3 +197,43 @@ async def generate_final_verdict(
     result = await verdict_llm.ainvoke(messages)
 
     return result
+
+
+
+async def answer_user_question(
+    case_id: int,
+    trial_context: str,
+    user_question: str
+) -> str:
+    messages = [
+        SystemMessage(content=JUDGE_SYSTEM_PROMPT),
+        HumanMessage(
+            content=f"""
+            You are the judge in a fictional educational courtroom simulation.
+
+            Case ID: {case_id}
+
+            Current trial information:
+            {trial_context}
+
+            The user has asked:
+            {user_question}
+
+            Answer the user's question based on the available
+            evidence, arguments, and testimonies.
+
+            Rules:
+            - Do not invent facts or evidence.
+            - Clearly distinguish established facts from assumptions.
+            - Do not issue a new verdict.
+            - Do not change the current trial decision.
+            - Keep your answer clear and concise.
+            """
+        )
+    ]
+
+    messages = await _run_judge_tools(messages)
+
+    response = await llm.ainvoke(messages)
+
+    return response.content

@@ -24,8 +24,12 @@ from app.graph.nodes import (
     route_after_witness_selection,
     route_after_prosecutor_question,
     route_after_defense_question,
-    route_after_witness_response
+    route_after_witness_response,
+    route_after_user_interaction,
+    answer_user_question_node
 )
+
+from app.graph.user_interaction import user_interaction
 
 builder = StateGraph(CourtroomState)
 
@@ -46,6 +50,7 @@ builder.add_node("prosecutor_argument", prosecutor_argument)
 builder.add_node("defense_argument", defense_argument)
 
 builder.add_node("judge_evaluation", judge_evaluation)
+builder.add_node("user_interaction", user_interaction)
 builder.add_node("clarification", clarification)
 builder.add_node("increment_debate_round", increment_debate_round)
 
@@ -114,21 +119,57 @@ builder.add_edge("prosecutor_argument", "defense_argument")
 builder.add_edge("defense_argument", "judge_evaluation")
 
 
-# Judge's decisions
+# Judge evaluation
 builder.add_conditional_edges(
     "judge_evaluation",
     route_after_judgment,
     {
-        "prosecutor_argument": "increment_debate_round",
-        "clarification": "clarification",
-        "additional_evidence_analysis": "additional_evidence_analysis",
+        "user_interaction": "user_interaction",
         "final_verdict": "final_verdict"
     }
 )
 
+# User interaction routing
+# builder.add_conditional_edges(
+#     "user_interaction",
+#     route_after_user_interaction,
+#     {
+#         "prosecutor_argument": "prosecutor_argument",
+#         "clarification": "clarification",
+#         "additional_evidence_analysis": "additional_evidence_analysis",
+#         "final_verdict": "final_verdict",
+#         # "judge_question": "judge_question"
+#     }
+# )
+
+
+
+builder.add_conditional_edges(
+    "user_interaction",
+    route_after_user_interaction,
+    {
+        "increment_debate_round": "increment_debate_round",
+        "clarification": "clarification",
+        "additional_evidence_analysis": "additional_evidence_analysis",
+        "answer_user_question": "answer_user_question",
+        "final_verdict": "final_verdict"
+    }
+)
+
+
+# Existing edges
 builder.add_edge("increment_debate_round", "prosecutor_argument")
 builder.add_edge("clarification", "judge_evaluation")
 builder.add_edge("additional_evidence_analysis", "prosecutor_argument")
+
+builder.add_node(
+    "answer_user_question",
+    answer_user_question_node
+)
+builder.add_edge(
+    "answer_user_question",
+    "user_interaction"
+)
 
 # Complete trial
 builder.add_edge("final_verdict", END)

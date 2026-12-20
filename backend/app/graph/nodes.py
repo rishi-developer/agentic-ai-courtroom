@@ -21,6 +21,7 @@ from app.services.trial_persistence_service import save_testimony
 
 from app.agents.witness import witness_agent
 from app.agents.judge import judge_evaluation_agent
+from app.agents.judge import answer_user_question
 
 from app.graph.limits import MAX_QUESTIONS_PER_SIDE
 
@@ -399,9 +400,9 @@ async def defense_argument(state: CourtroomState):
 
 
 
-def route_after_judgment(state: CourtroomState):
 
-    evaluation = state["judge_evaluation"]
+def route_judge_decision(state: CourtroomState):
+    evaluation = state.get("judge_evaluation")
 
     if not evaluation:
         raise ValueError("Judge evaluation is missing")
@@ -410,8 +411,7 @@ def route_after_judgment(state: CourtroomState):
 
     if decision in ["continue_trial", "request_another_round"]:
         if can_start_another_round(state):
-            return "prosecutor_argument"
-
+            return "increment_debate_round"
         return "final_verdict"
 
     if decision == "request_clarification":
@@ -422,14 +422,53 @@ def route_after_judgment(state: CourtroomState):
             return "additional_evidence_analysis"
 
         if can_start_another_round(state):
-            return "prosecutor_argument"
+            return "increment_debate_round"
 
         return "final_verdict"
 
     if decision == "conclude_trial":
         return "final_verdict"
 
-    raise ValueError(f"Invalid judge decision: {decision}")
+    raise ValueError(f"Unknown judge decision: {decision}")
+
+
+def route_after_judgment(state: CourtroomState):
+    """Pause for user interaction unless the judge concludes the trial."""
+
+    evaluation = state.get("judge_evaluation")
+
+    if not evaluation:
+        raise ValueError("Judge evaluation is missing")
+
+    if evaluation["decision"] == "conclude_trial":
+        return "final_verdict"
+
+    return "user_interaction"
+
+
+def route_after_user_interaction(state: CourtroomState):
+    """Route according to the user's response."""
+
+    user_input = state.get("user_input")
+
+    if not user_input:
+        raise ValueError("User input is missing")
+
+    action = user_input.get("action")
+
+    if action == "continue":
+        return route_judge_decision(state)
+
+    if action == "ask_judge":
+        return "answer_user_question"
+
+    if action == "submit_evidence":
+        return "additional_evidence_analysis"
+
+    raise ValueError(f"Invalid user action: {action}")
+
+
+
 
 async def clarification(state: CourtroomState):
 
@@ -473,6 +512,41 @@ async def increment_debate_round(state: CourtroomState):
         "current_stage": "new_debate_round"
     }
 
+
+
+
+
+async def answer_user_question_node(state: CourtroomState):
+
+    user_input = state.get("user_input") or {}
+    question = user_input.get("question")
+
+    if not question:
+        raise ValueError("User question is missing")
+
+    trial_context = {
+        "case_details": state["case_details"],
+        "evidence": state["evidence"],
+        "evidence_findings": state["evidence_findings"],
+        "arguments": state["arguments"],
+        "testimonies": state["testimonies"],
+        "current_round": state["current_round"]
+    }
+
+    answer = await answer_user_question(
+        case_id=state["case_id"],
+        trial_context=str(trial_context),
+        user_question=question
+    )
+
+    return {
+        "current_stage": "user_question_answered",
+        "user_input": {
+            "action": "ask_judge",
+            "question": question,
+            "answer": answer
+        }
+    }
 
 
 async def final_verdict(state: CourtroomState):
