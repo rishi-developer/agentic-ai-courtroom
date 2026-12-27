@@ -76,6 +76,11 @@ export default function TrialVerdict({ trialId }) {
         );
     }
 
+    return <VerdictContent verdict={verdict} />;
+}
+
+// Presentational verdict view, shared with the Trial Details screen.
+export function VerdictContent({ verdict }) {
     return (
         <div>
             <h2>Final Verdict</h2>

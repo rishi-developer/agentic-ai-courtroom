@@ -1,5 +1,6 @@
 
 import { useEffect, useState } from "react";
+import TrialStatusBadge from "./TrialStatusBadge";
 
 const API_URL = "http://localhost:8000";
 
@@ -51,7 +52,7 @@ export default function TrialStatus({ trialId }) {
       <h2>Trial Status</h2>
       <p>Trial ID: {trial.id}</p>
       <p>Case ID: {trial.case_id}</p>
-      <p>Status: {trial.status}</p>
+      <p>Status: <TrialStatusBadge status={trial.status} /></p>
     </div>
   );
 }
