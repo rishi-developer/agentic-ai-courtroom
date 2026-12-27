@@ -1,3 +1,19 @@
+import inspect
+
+def find_coroutines(data, path="response"):
+    if inspect.isawaitable(data):
+        print(f"UNAWAITED COROUTINE FOUND: {path}")
+        return
+
+    if isinstance(data, dict):
+        for key, value in data.items():
+            find_coroutines(value, f"{path}.{key}")
+
+    elif isinstance(data, (list, tuple)):
+        for index, value in enumerate(data):
+            find_coroutines(value, f"{path}[{index}]")
+
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -23,6 +39,26 @@ from app.services.trial_interaction_service import (
 from app.schemas.trial_interaction import TrialResumeRequest
 from app.services.trial_execution_service import resume_trial
 
+
+from fastapi import Query
+from sqlalchemy import select, func
+from app.models.case import Case
+from app.models.verdict import Verdict
+from app.schemas.trial import TrialHistoryItem, TrialHistoryResponse
+
+
+
+import json
+
+from app.models.evidence import Evidence
+from app.models.witness import Witness
+from app.models.trial_argument import TrialArgument
+from app.models.witness_testimony import WitnessTestimony
+
+from app.graph.checkpointer import get_checkpointer
+from app.graph.courtroom_graph import compile_courtroom_graph
+from sqlalchemy import delete
+from app.models.trial_event import TrialEvent
 
 router = APIRouter(
     prefix="/api/trials",
@@ -175,4 +211,383 @@ async def resume_trial_endpoint(
         raise HTTPException(
             status_code=400,
             detail=str(error)
+        )
+
+
+@router.get("/", response_model=TrialHistoryResponse)
+async def get_trial_history(
+    page: int = Query(1, ge=1),
+    limit: int = Query(10, ge=1, le=100),
+    status: str | None = Query(None),
+    search: str | None = Query(None, min_length=1),
+    db: AsyncSession = Depends(get_db)
+):
+    filters = []
+
+    # Filter by trial status
+    if status and status.strip():
+        filters.append(Trial.status == status.strip())
+
+    # Search by case name
+    if search and search.strip():
+        filters.append(
+            Case.title.ilike(f"%{search.strip()}%")
+        )
+
+    # Count filtered trials
+    count_query = (
+        select(func.count(func.distinct(Trial.id)))
+        .select_from(Trial)
+        .outerjoin(Case, Trial.case_id == Case.id)
+        .where(*filters)
+    )
+
+    total_result = await db.execute(count_query)
+    total = total_result.scalar_one()
+
+    # Fetch filtered and paginated trials
+    query = (
+        select(
+            Trial,
+            Case.title.label("case_name"),
+            Verdict.outcome.label("verdict")
+        )
+        .outerjoin(Case, Trial.case_id == Case.id)
+        .outerjoin(Verdict, Trial.id == Verdict.trial_id)
+        .where(*filters)
+        .order_by(
+            Trial.created_at.desc(),
+            Trial.id.desc()
+        )
+        .offset((page - 1) * limit)
+        .limit(limit)
+    )
+
+    result = await db.execute(query)
+    rows = result.all()
+
+    trials = [
+        TrialHistoryItem(
+            id=row.Trial.id,
+            case_id=row.Trial.case_id,
+            case_name=row.case_name or "Unknown Case",
+            status=row.Trial.status,
+            created_at=row.Trial.created_at,
+            completed_at=row.Trial.completed_at,
+            verdict=row.verdict
+        )
+        for row in rows
+    ]
+
+    total_pages = (total + limit - 1) // limit
+
+    return TrialHistoryResponse(
+        trials=trials,
+        total=total,
+        page=page,
+        limit=limit,
+        total_pages=total_pages
+    )
+
+
+@router.get("/{trial_id}/details")
+async def get_complete_trial_details(
+    trial_id: int,
+    db: AsyncSession = Depends(get_db)
+):
+    # 1. Fetch trial
+    trial = await db.get(Trial, trial_id)
+
+    if not trial:
+        raise HTTPException(
+            status_code=404,
+            detail="Trial not found"
+        )
+
+    # 2. Fetch associated case
+    case = await db.get(Case, trial.case_id)
+
+    # 3. Fetch evidence
+    evidence_result = await db.execute(
+        select(Evidence)
+        .where(Evidence.case_id == trial.case_id)
+        .order_by(Evidence.id)
+    )
+    evidence_records = evidence_result.scalars().all()
+
+    evidence = [
+        {
+            "id": item.id,
+            "evidence_code": item.evidence_code,
+            "title": item.title,
+            "description": item.description,
+            "evidence_type": item.evidence_type,
+            "content": item.content,
+            "origin": item.origin,
+            "verification_status": item.verification_status,
+            "created_at": item.created_at
+        }
+        for item in evidence_records
+    ]
+
+    # 4. Fetch witnesses
+    witness_result = await db.execute(
+        select(Witness)
+        .where(Witness.case_id == trial.case_id)
+        .order_by(Witness.id)
+    )
+    witness_records = witness_result.scalars().all()
+
+    witnesses = [
+        {
+            "id": item.id,
+            "name": item.name,
+            "role": item.role,
+            "knowledge_profile": item.knowledge_profile,
+            "original_statement": item.original_statement
+        }
+        for item in witness_records
+    ]
+
+    # 5. Fetch arguments
+    argument_result = await db.execute(
+        select(TrialArgument)
+        .where(TrialArgument.trial_id == trial_id)
+        .order_by(TrialArgument.id)
+    )
+    argument_records = argument_result.scalars().all()
+
+    arguments = {
+        "prosecution": [],
+        "defense": [],
+        "other": []
+    }
+
+    for item in argument_records:
+        argument_data = {
+            "id": item.id,
+            "agent": item.agent,
+            "action": item.action,
+            "argument": item.argument,
+            "supporting_evidence": parse_json_field(
+                item.supporting_evidence
+            ),
+            "challenged_argument": item.challenged_argument,
+            "reasoning": item.reasoning,
+            "created_at": item.created_at
+        }
+
+        agent = item.agent.lower()
+
+        if "prosecut" in agent:
+            arguments["prosecution"].append(argument_data)
+        elif "defense" in agent:
+            arguments["defense"].append(argument_data)
+        else:
+            arguments["other"].append(argument_data)
+
+    # 6. Fetch witness testimonies with witness names
+    testimony_result = await db.execute(
+        select(
+            WitnessTestimony,
+            Witness.name.label("witness_name")
+        )
+        .outerjoin(
+            Witness,
+            WitnessTestimony.witness_id == Witness.id
+        )
+        .where(WitnessTestimony.trial_id == trial_id)
+        .order_by(WitnessTestimony.id)
+    )
+
+    testimony_records = testimony_result.all()
+
+    testimonies = [
+        {
+            "id": row.WitnessTestimony.id,
+            "witness_id": row.WitnessTestimony.witness_id,
+            "witness_name": row.witness_name,
+            "questioner": row.WitnessTestimony.questioner,
+            "question": row.WitnessTestimony.question,
+            "response": row.WitnessTestimony.response,
+            "knowledge_status": row.WitnessTestimony.knowledge_status,
+            "supporting_evidence": parse_json_field(
+                row.WitnessTestimony.supporting_evidence
+            ),
+            "contradicts_previous_statement":
+                row.WitnessTestimony.contradicts_previous_statement,
+            "created_at": row.WitnessTestimony.created_at
+        }
+        for row in testimony_records
+    ]
+
+    # 7. Fetch verdict
+# 7. Fetch verdict
+    verdict_record = await get_verdict_by_trial_id(
+        db,
+        trial_id
+    )
+
+    verdict = None
+
+    if verdict_record:
+        verdict = {
+            "outcome": verdict_record.get("outcome"),
+            "accused": verdict_record.get("accused"),
+            "prosecution_assessment": verdict_record.get(
+                "prosecution_assessment"
+            ),
+            "defense_assessment": verdict_record.get(
+                "defense_assessment"
+            ),
+            "evidence_considered": parse_json_field(
+                verdict_record.get("evidence_considered")
+            ),
+            "reasoning": verdict_record.get("reasoning"),
+            "unresolved_questions": parse_json_field(
+                verdict_record.get("unresolved_questions")
+            ),
+            "limitations": parse_json_field(
+                verdict_record.get("limitations")
+            ),
+            "created_at": verdict_record.get("created_at")
+        }
+
+    # 8. Retrieve saved LangGraph checkpoint state
+    config = {
+        "configurable": {
+            "thread_id": str(trial_id)
+        }
+    }
+
+    evidence_findings = []
+    checkpoint_available = False
+
+    async for checkpointer in get_checkpointer():
+
+        graph = compile_courtroom_graph(
+            checkpointer=checkpointer
+        )
+
+        snapshot = await graph.aget_state(config)
+
+        if snapshot and snapshot.values:
+            checkpoint_available = True
+            evidence_findings = (
+                snapshot.values.get("evidence_findings", [])
+            )
+
+        break
+
+    # 9. Return complete trial details
+    response_data = {
+        "trial_id": trial.id,
+        "status": trial.status,
+        "created_at": trial.created_at,
+        "started_at": trial.started_at,
+        "completed_at": trial.completed_at,
+        "case": {
+            "id": case.id,
+            "title": case.title,
+            "description": case.description,
+            "case_type": case.case_type
+        } if case else None,
+        "evidence": evidence,
+        "evidence_findings": evidence_findings,
+        "witnesses": witnesses,
+        "testimonies": testimonies,
+        "arguments": arguments,
+        "verdict": verdict,
+        "checkpoint_available": checkpoint_available
+    }
+
+    find_coroutines(response_data)
+
+    return response_data
+
+    
+
+def parse_json_field(value):
+    if not value:
+        return []
+
+    try:
+        return json.loads(value)
+    except (json.JSONDecodeError, TypeError):
+        return value
+
+
+
+@router.delete("/{trial_id}")
+async def delete_trial(
+    trial_id: int,
+    db: AsyncSession = Depends(get_db)
+):
+    # 1. Check whether trial exists
+    trial = await db.get(Trial, trial_id)
+
+    if not trial:
+        raise HTTPException(
+            status_code=404,
+            detail="Trial not found"
+        )
+
+    # 2. Prevent deletion of pending or running trials
+    if trial.status in ["pending", "running"]:
+        raise HTTPException(
+            status_code=409,
+            detail="Cannot delete a pending or running trial"
+        )
+
+    try:
+        # 3. Delete dependent database records
+
+        await db.execute(
+            delete(TrialArgument).where(
+                TrialArgument.trial_id == trial_id
+            )
+        )
+
+        await db.execute(
+            delete(WitnessTestimony).where(
+                WitnessTestimony.trial_id == trial_id
+            )
+        )
+
+        await db.execute(
+            delete(Verdict).where(
+                Verdict.trial_id == trial_id
+            )
+        )
+
+        await db.execute(
+            delete(TrialEvent).where(
+                TrialEvent.trial_id == trial_id
+            )
+        )
+
+        # 4. Delete LangGraph checkpoints
+        async for checkpointer in get_checkpointer():
+            await checkpointer.adelete_thread(
+                str(trial_id)
+            )
+            break
+
+        # 5. Delete the trial itself
+        await db.delete(trial)
+
+        await db.commit()
+
+        return {
+            "success": True,
+            "message": "Trial deleted successfully",
+            "trial_id": trial_id
+        }
+
+    except Exception:
+        await db.rollback()
+
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to delete trial"
         )

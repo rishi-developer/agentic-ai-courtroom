@@ -6,6 +6,7 @@ from app.database.connection import AsyncSessionLocal
 from app.models.trial import Trial
 from app.services.trial_event_service import publish_trial_event
 from langgraph.types import Command
+from datetime import datetime, timezone
 
 logger = logging.getLogger(__name__)
 
@@ -136,14 +137,22 @@ async def execute_trial(case_id: int, trial_id: int):
 
             else:
 
-                await publish_trial_event(
-                    trial_id=trial_id,
-                    event_type="trial_completed",
-                    payload={
-                        "stage": "trial_completed",
-                        "message": "Courtroom trial completed successfully"
-                    }
-                )
+                async with AsyncSessionLocal() as db:
+                    trial = await db.get(Trial, trial_id)
+
+                    if trial:
+                        trial.status = "completed"
+                        trial.completed_at = datetime.now(timezone.utc)
+                        await db.commit()
+
+                        await publish_trial_event(
+                            trial_id=trial_id,
+                            event_type="trial_completed",
+                            payload={
+                                "stage": "trial_completed",
+                                "message": "Courtroom trial completed successfully"
+                            }
+                        )
 
     except Exception:
 
@@ -291,14 +300,22 @@ async def resume_trial(trial_id: int, user_response: dict):
 
         else:
 
-            await publish_trial_event(
-                trial_id=trial_id,
-                event_type="trial_completed",
-                payload={
-                    "stage": "trial_completed",
-                    "message": "Courtroom trial completed successfully"
-                }
-            )
+            async with AsyncSessionLocal() as db:
+                trial = await db.get(Trial, trial_id)
+
+                if trial:
+                    trial.status = "completed"
+                    trial.completed_at = datetime.now(timezone.utc)
+                    await db.commit()
+
+                await publish_trial_event(
+                    trial_id=trial_id,
+                    event_type="trial_completed",
+                    payload={
+                        "stage": "trial_completed",
+                        "message": "Courtroom trial completed successfully"
+                    }
+                )
 
     except Exception:
 
