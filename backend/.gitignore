@@ -16,6 +16,9 @@ backend/venv/
 *.db
 *.sqlite
 *.sqlite3
+# SQLite WAL-mode companion files
+*.db-wal
+*.db-shm
 
 # IDE
 .idea/

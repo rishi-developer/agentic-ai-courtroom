@@ -1,11 +1,17 @@
 
 import json
+import logging
+from datetime import datetime, timezone
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.trial import Trial
 from app.models.verdict import Verdict
+from app.core.metrics import metrics
+
+logger = logging.getLogger(__name__)
 
 
 async def save_verdict(
@@ -13,6 +19,32 @@ async def save_verdict(
     trial_id: int,
     verdict_data: dict
 ):
+    try:
+        verdict = await _apply_verdict(db, trial_id, verdict_data)
+        await db.commit()
+    except IntegrityError:
+        # uq_verdict_trial: another writer inserted this trial's verdict
+        # first. Roll back and update that row instead of duplicating it.
+        await db.rollback()
+        logger.warning(
+            "Verdict for trial %s already existed; updating it", trial_id
+        )
+        verdict = await _apply_verdict(db, trial_id, verdict_data)
+        await db.commit()
+    except Exception:
+        await db.rollback()
+        raise
+
+    await db.refresh(verdict)
+
+    metrics.inc("verdicts_persisted", outcome=verdict.outcome)
+    logger.info("Verdict persisted for trial %s", trial_id)
+
+    return verdict
+
+
+async def _apply_verdict(db: AsyncSession, trial_id: int, verdict_data: dict):
+    """Stage the verdict and the trial completion in the current transaction."""
     # Verify that the trial exists
     trial = await db.get(Trial, trial_id)
 
@@ -46,11 +78,10 @@ async def save_verdict(
         verdict_data.get("limitations", [])
     )
 
-    # Mark trial as completed
+    # Mark trial as completed, in the same transaction as the verdict
     trial.status = "completed"
-
-    await db.commit()
-    await db.refresh(verdict)
+    if trial.completed_at is None:
+        trial.completed_at = datetime.now(timezone.utc)
 
     return verdict
 

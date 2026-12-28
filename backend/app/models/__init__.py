@@ -7,3 +7,4 @@ from app.models.trial_argument import TrialArgument
 from app.models.witness_testimony import WitnessTestimony
 from app.models.verdict import Verdict
 from app.models.trial_event import TrialEvent
+from app.models.idempotency_key import IdempotencyKey

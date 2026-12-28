@@ -14,12 +14,22 @@ def find_coroutines(data, path="response"):
             find_coroutines(value, f"{path}[{index}]")
 
 
-from fastapi import APIRouter, Depends, HTTPException
+import logging
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database.connection import get_db
 from app.schemas.trial import TrialCreate, TrialResponse
-from app.services.trial_service import create_trial
+from app.services.trial_service import (
+    TRIAL_CREATE_SCOPE,
+    create_trial,
+    create_trial_idempotent
+)
+from app.models.idempotency_key import IdempotencyKey
+from app.services.trial_status_service import EXECUTING_STATUSES
+from app.core.metrics import metrics
+from app.core.errors import TrialRequestError
 from fastapi import BackgroundTasks
 from app.services.trial_execution_service import execute_trial
 
@@ -60,6 +70,8 @@ from app.graph.courtroom_graph import compile_courtroom_graph
 from sqlalchemy import delete
 from app.models.trial_event import TrialEvent
 
+logger = logging.getLogger(__name__)
+
 router = APIRouter(
     prefix="/api/trials",
     tags=["Trials"]
@@ -70,13 +82,33 @@ router = APIRouter(
 async def start_trial(
     trial_data: TrialCreate,
     background_tasks: BackgroundTasks,
-    db: AsyncSession = Depends(get_db)
+    response: Response,
+    db: AsyncSession = Depends(get_db),
+    idempotency_key: str | None = Header(
+        default=None,
+        alias="Idempotency-Key",
+        min_length=1,
+        max_length=255
+    )
 ):
     try:
-        trial = await create_trial(
-            db=db,
-            case_id=trial_data.case_id
-        )
+        if idempotency_key:
+            # Optional: a retried request with the same key returns the
+            # trial created the first time instead of starting another one.
+            trial, created = await create_trial_idempotent(
+                db=db,
+                case_id=trial_data.case_id,
+                idempotency_key=idempotency_key
+            )
+
+            if not created:
+                response.headers["Idempotent-Replayed"] = "true"
+                return trial
+        else:
+            trial = await create_trial(
+                db=db,
+                case_id=trial_data.case_id
+            )
 
         background_tasks.add_task(
             execute_trial,
@@ -145,7 +177,10 @@ async def add_trial_evidence(
         )
         return {"result": result}
 
-    except ValueError as error:
+    # Only the trial-state checks are client errors. Any other failure
+    # (including ValueErrors from libraries) goes to the central handler,
+    # which logs it and returns a generic error.
+    except TrialRequestError as error:
         raise HTTPException(status_code=400, detail=str(error))
 
 
@@ -179,7 +214,8 @@ async def ask_judge_endpoint(
 
         return result
 
-    except ValueError as error:
+    # e.g. the trial stopped waiting between the check above and the resume.
+    except TrialRequestError as error:
         raise HTTPException(status_code=400, detail=str(error))
 
 
@@ -207,7 +243,9 @@ async def resume_trial_endpoint(
             "message": "Trial resumed successfully"
         }
 
-    except ValueError as error:
+    # Only "Trial not found" / "not waiting" are client errors; failures while
+    # the trial runs are recorded on the trial and reach the central handler.
+    except TrialRequestError as error:
         raise HTTPException(
             status_code=400,
             detail=str(error)
@@ -219,7 +257,7 @@ async def get_trial_history(
     page: int = Query(1, ge=1),
     limit: int = Query(10, ge=1, le=100),
     status: str | None = Query(None),
-    search: str | None = Query(None, min_length=1),
+    search: str | None = Query(None, min_length=1, max_length=200),
     db: AsyncSession = Depends(get_db)
 ):
     filters = []
@@ -533,15 +571,15 @@ async def delete_trial(
         )
 
     # 2. Prevent deletion of pending or running trials
-    if trial.status in ["pending", "running"]:
+    if trial.status in EXECUTING_STATUSES:
         raise HTTPException(
             status_code=409,
             detail="Cannot delete a pending or running trial"
         )
 
+    # 3. Delete the trial and its dependent records in ONE transaction of
+    #    the application database.
     try:
-        # 3. Delete dependent database records
-
         await db.execute(
             delete(TrialArgument).where(
                 TrialArgument.trial_id == trial_id
@@ -566,28 +604,78 @@ async def delete_trial(
             )
         )
 
-        # 4. Delete LangGraph checkpoints
+        # Idempotency keys that created this trial. SQLite can reuse a
+        # deleted trial's ID, so a kept key could later replay an unrelated
+        # trial. Same transaction: a failed delete restores them too.
+        await db.execute(
+            delete(IdempotencyKey).where(
+                IdempotencyKey.scope == TRIAL_CREATE_SCOPE,
+                IdempotencyKey.resource_id == trial_id
+            )
+        )
+
+        # Conditional delete: re-checks the status atomically, so a resume
+        # that started after step 2 makes this delete nothing (and the
+        # whole transaction is rolled back below).
+        deleted = await db.execute(
+            delete(Trial)
+            .where(
+                Trial.id == trial_id,
+                Trial.status.not_in(EXECUTING_STATUSES)
+            )
+            .execution_options(synchronize_session=False)
+        )
+
+        if deleted.rowcount != 1:
+            await db.rollback()
+            raise HTTPException(
+                status_code=409,
+                detail="Cannot delete a pending or running trial"
+            )
+
+        await db.commit()
+
+    except HTTPException:
+        raise
+
+    except Exception:
+        await db.rollback()
+        logger.exception("Failed to delete trial %s", trial_id)
+
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to delete trial"
+        )
+
+    metrics.inc("trials_deleted")
+    logger.info("Trial %s deleted", trial_id)
+
+    # 4. Delete LangGraph checkpoints. They live in a separate SQLite
+    #    database, so this cannot be part of the transaction above. It runs
+    #    only after the trial is committed as deleted, so a failure never
+    #    leaves a trial without its records. A leftover checkpoint is NOT
+    #    harmless: SQLite can reuse this trial ID, so trial creation refuses
+    #    an ID that still has a checkpoint (see ensure_no_existing_checkpoint).
+    checkpoint_cleanup = "completed"
+
+    try:
         async for checkpointer in get_checkpointer():
             await checkpointer.adelete_thread(
                 str(trial_id)
             )
             break
 
-        # 5. Delete the trial itself
-        await db.delete(trial)
-
-        await db.commit()
-
-        return {
-            "success": True,
-            "message": "Trial deleted successfully",
-            "trial_id": trial_id
-        }
-
     except Exception:
-        await db.rollback()
-
-        raise HTTPException(
-            status_code=500,
-            detail="Failed to delete trial"
+        checkpoint_cleanup = "failed"
+        metrics.inc("checkpoint_cleanup_failures")
+        logger.exception(
+            "Trial %s deleted but its checkpoints could not be removed",
+            trial_id
         )
+
+    return {
+        "success": True,
+        "message": "Trial deleted successfully",
+        "trial_id": trial_id,
+        "checkpoint_cleanup": checkpoint_cleanup
+    }

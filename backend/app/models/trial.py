@@ -31,7 +31,8 @@ class Trial(Base):
     status: Mapped[str] = mapped_column(
         String(50),
         nullable=False,
-        default="pending"
+        default="pending",
+        index=True
     )
 
     started_at: Mapped[datetime | None] = mapped_column(
@@ -46,5 +47,6 @@ class Trial(Base):
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
-        server_default=func.now()
+        server_default=func.now(),
+        index=True
     )

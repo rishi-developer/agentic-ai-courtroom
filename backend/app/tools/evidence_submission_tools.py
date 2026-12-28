@@ -10,6 +10,7 @@ from app.models.case import Case
 from app.models.evidence import Evidence
 from app.tools.tool_errors import tool_error_response
 
+logger = logging.getLogger(__name__)
 
 
 @tool
@@ -92,7 +93,6 @@ async def submit_new_evidence(
                 }
             })
     except Exception:
-        await db.rollback()
         logger.exception("Unexpected error submitting evidence")
 
         return tool_error_response(
