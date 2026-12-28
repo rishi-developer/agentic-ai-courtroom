@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
+import { EmptyState, ErrorState, LoadingState } from "../components/Feedback";
 import TrialStatusBadge from "../components/TrialStatusBadge";
 import { navigate } from "../hooks/useHashRoute";
+import { requestJson } from "../utils/api";
 import {
     STATUS_FILTER_OPTIONS,
     TRIAL_STATUSES,
@@ -8,24 +10,13 @@ import {
     isTrialActive
 } from "../utils/trialStatus";
 
-const API_URL = "http://localhost:8000";
-
 const PAGE_SIZE_OPTIONS = [5, 10, 20, 50];
 const DEFAULT_LIMIT = 10;
 const SEARCH_DEBOUNCE_MS = 400;
 
-const cellStyle = {
-    padding: "10px 12px",
-    borderBottom: "1px solid var(--border)",
-    verticalAlign: "top"
-};
-
-const headerCellStyle = {
-    ...cellStyle,
-    color: "var(--text-h)",
-    fontWeight: 600,
-    whiteSpace: "nowrap"
-};
+// Table columns. On narrow screens each row is shown as a card and these
+// labels are displayed next to the values (see styles/courtroom.css).
+const COLUMNS = ["Trial ID", "Case", "Status", "Created", "Completed", "Verdict", "Actions"];
 
 // Read and sanitise the history criteria from the URL hash query.
 function readCriteria(query) {
@@ -96,20 +87,10 @@ export default function TrialHistory({ query }) {
 
         const fetchHistory = async () => {
             try {
-                const response = await fetch(
-                    `${API_URL}/api/trials/?${queryString}`,
-                    { signal: controller.signal }
-                );
-
-                const data = await response.json().catch(() => ({}));
-
-                if (!response.ok) {
-                    throw new Error(
-                        typeof data.detail === "string"
-                            ? data.detail
-                            : "Failed to load trial history"
-                    );
-                }
+                const data = await requestJson(`/api/trials/?${queryString}`, {
+                    signal: controller.signal,
+                    fallbackMessage: "Failed to load trial history"
+                });
 
                 setResult({ key: requestKey, data, error: "" });
             } catch (err) {
@@ -212,26 +193,24 @@ export default function TrialHistory({ query }) {
                 )}
             </div>
 
-            {loading && <p>Loading trial history...</p>}
+            {loading && <LoadingState message="Loading trial history..." />}
 
             {!loading && error && (
-                <div>
-                    <p style={{ color: "red" }}>{error}</p>
-                    <button onClick={() => setReloadCount((c) => c + 1)}>
-                        Retry
-                    </button>
-                </div>
+                <ErrorState
+                    message={error}
+                    onRetry={() => setReloadCount((c) => c + 1)}
+                />
             )}
 
             {!loading && !error && trials.length === 0 && (
                 <div>
-                    <p>
+                    <EmptyState>
                         {page > 1 && total > 0
                             ? "There are no trials on this page."
                             : hasFilters
                                 ? "No trials match the current search or filter."
-                                : "No trials have been created yet."}
-                    </p>
+                                : <>No trials have been created yet. <a href="#/">Start a new trial</a>.</>}
+                    </EmptyState>
 
                     {page > 1 && total > 0 && (
                         <button onClick={() => updateCriteria({ page: 1 })}>
@@ -248,53 +227,45 @@ export default function TrialHistory({ query }) {
                         {total === 1 ? "" : "s"}
                     </p>
 
-                    <div style={{ overflowX: "auto" }}>
-                        <table
-                            style={{
-                                width: "100%",
-                                borderCollapse: "collapse",
-                                fontSize: "16px"
-                            }}
-                        >
+                    <div className="history-table-wrap">
+                        <table className="history-table">
                             <thead>
                                 <tr>
-                                    <th style={headerCellStyle}>Trial ID</th>
-                                    <th style={headerCellStyle}>Case</th>
-                                    <th style={headerCellStyle}>Status</th>
-                                    <th style={headerCellStyle}>Created</th>
-                                    <th style={headerCellStyle}>Completed</th>
-                                    <th style={headerCellStyle}>Verdict</th>
-                                    <th style={headerCellStyle}>Actions</th>
+                                    {COLUMNS.map((column) => (
+                                        <th key={column}>{column}</th>
+                                    ))}
                                 </tr>
                             </thead>
 
                             <tbody>
                                 {trials.map((trial) => (
                                     <tr key={trial.id}>
-                                        <td style={cellStyle}>#{trial.id}</td>
-                                        <td style={cellStyle}>
-                                            <div style={{ color: "var(--text-h)" }}>
-                                                {trial.case_name}
+                                        <td data-label="Trial ID">#{trial.id}</td>
+                                        <td data-label="Case">
+                                            <div>
+                                                <div style={{ color: "var(--text-h)" }}>
+                                                    {trial.case_name}
+                                                </div>
+                                                <small>Case ID: {trial.case_id}</small>
                                             </div>
-                                            <small>Case ID: {trial.case_id}</small>
                                         </td>
-                                        <td style={cellStyle}>
+                                        <td data-label="Status">
                                             <TrialStatusBadge status={trial.status} />
                                         </td>
-                                        <td style={cellStyle}>
+                                        <td data-label="Created">
                                             {formatDateTime(trial.created_at)}
                                         </td>
-                                        <td style={cellStyle}>
+                                        <td data-label="Completed">
                                             {formatDateTime(trial.completed_at)}
                                         </td>
-                                        <td style={cellStyle}>
+                                        <td data-label="Verdict">
                                             {trial.verdict
                                                 ? trial.verdict.replace(/_/g, " ").toUpperCase()
                                                 : isTrialActive(trial.status)
                                                     ? "Pending"
                                                     : "Not available"}
                                         </td>
-                                        <td style={cellStyle}>
+                                        <td data-label="Actions">
                                             <a
                                                 href={`#/trials/${trial.id}?${new URLSearchParams({ from: fromQuery })}`}
                                                 style={{ whiteSpace: "nowrap" }}

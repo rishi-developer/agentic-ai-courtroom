@@ -1,0 +1,568 @@
+/* Module 14 – shared courtroom UI styles. Uses the existing design tokens
+   from index.css and the status colours from utils/trialStatus.js. */
+
+:root {
+  --status-blue: #2563eb;
+  --status-green: #16a34a;
+  --status-amber: #d97706;
+  --status-red: #dc2626;
+  --status-gray: #6b7280;
+}
+
+/* ---------- Layout ---------- */
+
+.app-shell {
+  padding: 30px;
+  box-sizing: border-box;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.live-trial {
+  text-align: left;
+  margin-top: 24px;
+}
+
+.live-trial > * + * {
+  margin-top: 20px;
+}
+
+.start-form {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.start-form input {
+  min-width: 0;
+  flex: 0 1 200px;
+}
+
+.prose {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.side-by-side {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.side {
+  border-left: 4px solid var(--border);
+  padding-left: 12px;
+}
+
+.side-prosecution {
+  border-left-color: var(--status-red);
+}
+
+.side-defense {
+  border-left-color: var(--status-blue);
+}
+
+@media (max-width: 760px) {
+  .app-shell {
+    padding: 16px;
+  }
+
+  .side-by-side {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---------- Loading, error and empty states ---------- */
+
+.feedback {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 12px 0;
+}
+
+.feedback-inline {
+  display: inline-flex;
+  margin: 0;
+}
+
+.feedback-error {
+  flex-direction: column;
+  align-items: flex-start;
+  border-left: 4px solid var(--status-red);
+  background: rgba(220, 38, 38, 0.1);
+  border-radius: 4px;
+  padding: 10px 14px;
+  color: var(--text-h);
+  text-align: left;
+}
+
+.feedback-error p {
+  margin: 0;
+}
+
+.feedback-empty {
+  font-style: italic;
+  margin: 8px 0;
+}
+
+.text-error {
+  color: var(--status-red);
+  margin: 8px 0;
+}
+
+.spinner {
+  display: inline-block;
+  flex: none;
+  width: 1em;
+  height: 1em;
+  border: 2px solid var(--border);
+  border-top-color: var(--status-blue);
+  border-radius: 50%;
+  animation: courtroom-spin 0.9s linear infinite;
+  vertical-align: -0.15em;
+}
+
+@keyframes courtroom-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation-duration: 3s;
+  }
+}
+
+.notice {
+  border-left: 4px solid var(--status-gray);
+  background: rgba(107, 114, 128, 0.1);
+  border-radius: 4px;
+  padding: 10px 14px;
+  margin: 12px 0;
+  text-align: left;
+}
+
+.notice-warning {
+  border-left-color: var(--status-amber);
+  background: rgba(217, 119, 6, 0.1);
+}
+
+.notice-error {
+  border-left-color: var(--status-red);
+  background: rgba(220, 38, 38, 0.1);
+}
+
+.notice-info {
+  border-left-color: var(--status-blue);
+  background: rgba(37, 99, 235, 0.1);
+}
+
+/* ---------- Courtroom activity ---------- */
+
+.trial-activity {
+  text-align: left;
+}
+
+.activity-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.activity-header h2 {
+  margin: 0;
+}
+
+.connection {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+}
+
+.connection-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--status-gray);
+}
+
+.connection-open .connection-dot {
+  background: var(--status-green);
+}
+
+.connection-connecting .connection-dot,
+.connection-reconnecting .connection-dot {
+  background: var(--status-amber);
+}
+
+.connection-closed .connection-dot {
+  background: var(--status-red);
+}
+
+.activity-summary {
+  margin: 12px 0;
+}
+
+.activity-summary p {
+  margin: 4px 0;
+}
+
+.activity-working,
+.interaction-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Progress stepper */
+.trial-progress {
+  list-style: none;
+  padding: 0;
+  margin: 16px 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (max-width: 900px) {
+  .trial-progress {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 340px) {
+  .trial-progress {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.phase {
+  --phase-color: var(--status-gray);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  min-width: 0;
+}
+
+.phase-marker {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 600;
+  border: 2px solid var(--phase-color);
+  color: var(--phase-color);
+}
+
+.phase-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.phase-label {
+  color: var(--text-h);
+  font-size: 15px;
+  line-height: 1.25;
+}
+
+.phase-state {
+  font-size: 13px;
+  color: var(--phase-color);
+}
+
+.phase-completed {
+  --phase-color: var(--status-green);
+}
+
+.phase-completed .phase-marker {
+  background: var(--status-green);
+  color: #fff;
+}
+
+.phase-active {
+  --phase-color: var(--status-blue);
+  border-color: var(--status-blue);
+  background: rgba(37, 99, 235, 0.08);
+}
+
+.phase-waiting {
+  --phase-color: var(--status-amber);
+  border-color: var(--status-amber);
+  background: rgba(217, 119, 6, 0.1);
+}
+
+.phase-pending,
+.phase-skipped,
+.phase-not_reached {
+  opacity: 0.75;
+}
+
+.phase-skipped .phase-label,
+.phase-not_reached .phase-label {
+  text-decoration: line-through;
+  text-decoration-color: var(--border);
+}
+
+/* Event log */
+.event-log {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  max-height: 420px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.event {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  border-left: 4px solid transparent;
+}
+
+.event:last-child {
+  border-bottom: none;
+}
+
+.event-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.event-heading strong {
+  color: var(--text-h);
+  font-weight: 500;
+}
+
+.event-tag {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+.event-message {
+  font-size: 15px;
+  margin: 2px 0 0;
+}
+
+.event-qa p {
+  margin: 4px 0 0;
+  white-space: pre-wrap;
+}
+
+.event-phase-arguments,
+.event-phase-openings {
+  border-left-color: var(--border);
+}
+
+.event-phase-judge,
+.event-phase-verdict {
+  border-left-color: var(--status-blue);
+}
+
+.event-phase-user,
+.event-trial_paused {
+  border-left-color: var(--status-amber);
+}
+
+.event-trial_completed {
+  border-left-color: var(--status-green);
+}
+
+.event-trial_failed {
+  border-left-color: var(--status-red);
+  background: rgba(220, 38, 38, 0.08);
+}
+
+.interaction-panel {
+  border: 2px solid var(--status-amber);
+  background: rgba(217, 119, 6, 0.08);
+  border-radius: 8px;
+  padding: 12px 16px;
+  margin: 12px 0;
+}
+
+.interaction-panel h3 {
+  margin: 12px 0 8px;
+}
+
+/* ---------- Verdict ---------- */
+
+.verdict-banner {
+  --verdict-color: var(--status-gray);
+  border: 2px solid var(--verdict-color);
+  border-radius: 10px;
+  padding: 14px 18px;
+  margin: 8px 0 16px;
+  background: rgba(107, 114, 128, 0.1);
+}
+
+.verdict-banner-label {
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.verdict-outcome {
+  font-size: 28px;
+  margin: 2px 0 6px;
+  color: var(--verdict-color);
+}
+
+.verdict-banner p {
+  margin: 2px 0;
+}
+
+.verdict-guilty {
+  --verdict-color: var(--status-red);
+  background: rgba(220, 38, 38, 0.1);
+}
+
+.verdict-not-guilty {
+  --verdict-color: var(--status-green);
+  background: rgba(22, 163, 74, 0.1);
+}
+
+.verdict-not-proven {
+  --verdict-color: var(--status-amber);
+  background: rgba(217, 119, 6, 0.1);
+}
+
+.verdict-block {
+  margin-bottom: 16px;
+}
+
+.verdict-block ul {
+  margin: 4px 0;
+}
+
+/* ---------- Trial details ---------- */
+
+.finding-status {
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid var(--status-gray);
+  color: var(--status-gray);
+}
+
+.finding-supported {
+  color: var(--status-green);
+  border-color: var(--status-green);
+}
+
+.finding-contradicted,
+.finding-unsupported {
+  color: var(--status-red);
+  border-color: var(--status-red);
+}
+
+.finding-uncertain {
+  color: var(--status-amber);
+  border-color: var(--status-amber);
+}
+
+.testimony-qa {
+  border-left: 3px solid var(--border);
+  padding-left: 10px;
+  margin-bottom: 6px;
+}
+
+.flag-contradiction {
+  color: var(--status-red);
+}
+
+/* ---------- Trial history table ---------- */
+
+.history-table-wrap {
+  overflow-x: auto;
+}
+
+.history-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 16px;
+}
+
+.history-table th,
+.history-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+
+.history-table th {
+  color: var(--text-h);
+  font-weight: 600;
+  white-space: nowrap;
+  text-align: left;
+}
+
+/* Narrow screens: each trial becomes a labelled card. */
+@media (max-width: 760px) {
+  .history-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+
+  .history-table,
+  .history-table tbody,
+  .history-table tr,
+  .history-table td {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .history-table tr {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    margin-bottom: 12px;
+    padding: 4px 0;
+  }
+
+  .history-table td {
+    display: flex;
+    gap: 12px;
+    border-bottom: none;
+    padding: 6px 12px;
+  }
+
+  .history-table td::before {
+    content: attr(data-label);
+    flex: 0 0 96px;
+    font-weight: 600;
+    color: var(--text-h);
+  }
+
+  .history-table td > * {
+    min-width: 0;
+  }
+}

@@ -1,58 +1,53 @@
 
-import { useEffect, useState } from "react";
+import { ErrorState, LoadingState } from "./Feedback";
 import TrialStatusBadge from "./TrialStatusBadge";
+import { getStatusMeta } from "../utils/trialStatus";
 
-const API_URL = "http://localhost:8000";
+// Presents the status loaded by useTrialStatus (see App.jsx), so the status
+// is fetched once per poll and shared with the activity and verdict views.
+export default function TrialStatus({ trialId, trial, error, notFound, loading, onRetry }) {
 
-export default function TrialStatus({ trialId }) {
-  const [trial, setTrial] = useState(null);
-  const [error, setError] = useState("");
+  if (notFound) {
+    return (
+      <ErrorState
+        message={`Trial #${trialId} was not found. It may have been deleted.`}
+      >
+        <p>
+          <a href="#/">Start a new trial</a> or <a href="#/history">browse trial history</a>.
+        </p>
+      </ErrorState>
+    );
+  }
 
-  useEffect(() => {
-    if (!trialId) return;
+  if (loading) return <LoadingState message="Loading trial status..." />;
 
-    let cancelled = false;
+  if (!trial) {
+    return (
+      <ErrorState
+        message={error?.message || "Unable to retrieve trial status."}
+        requestId={error?.requestId}
+        onRetry={onRetry}
+      />
+    );
+  }
 
-    const fetchTrial = async () => {
-      try {
-        const response = await fetch(
-          `${API_URL}/api/trials/${trialId}`
-        );
-
-        if (!response.ok) {
-          throw new Error("Unable to retrieve trial status");
-        }
-
-        const data = await response.json();
-
-        if (!cancelled) {
-          setTrial(data);
-          setError("");
-        }
-      } catch (err) {
-        if (!cancelled) setError(err.message);
-      }
-    };
-
-    fetchTrial();
-
-    const interval = setInterval(fetchTrial, 3000);
-
-    return () => {
-      cancelled = true;
-      clearInterval(interval);
-    };
-  }, [trialId]);
-
-  if (error) return <p>{error}</p>;
-  if (!trial) return <p>Loading trial status...</p>;
+  const meta = getStatusMeta(trial.status);
 
   return (
-    <div>
+    <div className="trial-status">
       <h2>Trial Status</h2>
       <p>Trial ID: {trial.id}</p>
       <p>Case ID: {trial.case_id}</p>
       <p>Status: <TrialStatusBadge status={trial.status} /></p>
+      {meta.description && <p><small>{meta.description}</small></p>}
+
+      {error && (
+        <ErrorState
+          message={`Unable to refresh the trial status: ${error.message} Showing the last known status.`}
+          onRetry={onRetry}
+          retryLabel="Retry now"
+        />
+      )}
     </div>
   );
 }

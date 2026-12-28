@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { EmptyState, ErrorState, LoadingState } from "../components/Feedback";
 import TrialActivity from "../components/TrialActivity";
 import TrialStatusBadge from "../components/TrialStatusBadge";
 import { VerdictContent } from "../components/TrialVerdict";
@@ -7,8 +8,7 @@ import {
     getStatusMeta,
     isTrialActive
 } from "../utils/trialStatus";
-
-const API_URL = "http://localhost:8000";
+import { requestJson } from "../utils/api";
 
 // Refresh interval while the trial is still pending/running/waiting.
 const ACTIVE_POLL_MS = 5000;
@@ -87,7 +87,7 @@ function ValueList({ label, value }) {
 }
 
 function EmptyNote({ children }) {
-    return <p style={{ fontStyle: "italic" }}>{children}</p>;
+    return <EmptyState>{children}</EmptyState>;
 }
 
 function StatusNotice({ status }) {
@@ -120,9 +120,18 @@ function StatusNotice({ status }) {
     );
 }
 
-function ArgumentCard({ argument }) {
+function ArgumentCard({ argument, side }) {
     return (
-        <div style={cardStyle}>
+        <div
+            style={
+                side
+                    ? {
+                        ...cardStyle,
+                        borderLeft: `4px solid var(${side === "prosecution" ? "--status-red" : "--status-blue"})`
+                    }
+                    : cardStyle
+            }
+        >
             <p style={{ marginBottom: "6px" }}>
                 <strong style={{ color: "var(--text-h)" }}>
                     {argument.action
@@ -145,9 +154,9 @@ function ArgumentCard({ argument }) {
     );
 }
 
-function ArgumentGroup({ title, items }) {
+function ArgumentGroup({ title, items, side }) {
     return (
-        <div style={{ marginBottom: "16px" }}>
+        <div style={{ marginBottom: "16px", minWidth: 0 }}>
             <h3>
                 {title} ({items.length})
             </h3>
@@ -155,7 +164,7 @@ function ArgumentGroup({ title, items }) {
                 <EmptyNote>No arguments recorded.</EmptyNote>
             ) : (
                 items.map((argument) => (
-                    <ArgumentCard key={argument.id} argument={argument} />
+                    <ArgumentCard key={argument.id} argument={argument} side={side} />
                 ))
             )}
         </div>
@@ -185,8 +194,10 @@ function EvidenceFindingCard({ analysis, index }) {
                         {findings.map((finding, i) => (
                             <li key={i} style={textStyle}>
                                 {finding.status && (
-                                    <strong>[{String(finding.status).toUpperCase()}] </strong>
-                                )}
+                                    <span className={`finding-status finding-${finding.status}`}>
+                                        {String(finding.status).toUpperCase()}
+                                    </span>
+                                )}{" "}
                                 {finding.finding}
                                 {Array.isArray(finding.evidence_ids) &&
                                     finding.evidence_ids.length > 0 && (
@@ -211,12 +222,8 @@ function VerdictSection({ verdict, status }) {
     if (verdict) {
         return (
             <section style={{ borderTop: "1px solid var(--border)", padding: "20px 0" }}>
+                {/* The recorded time is shown inside the verdict banner. */}
                 <VerdictContent verdict={verdict} />
-                {verdict.created_at && (
-                    <p style={{ marginTop: "8px" }}>
-                        <small>Verdict recorded: {formatDateTime(verdict.created_at)}</small>
-                    </p>
-                )}
             </section>
         );
     }
@@ -256,25 +263,17 @@ export default function TrialDetails({ trialId, backQuery }) {
 
         const fetchDetails = async () => {
             try {
-                const response = await fetch(
-                    `${API_URL}/api/trials/${trialId}/details`,
-                    { signal: controller.signal }
-                );
-
-                const data = await response.json().catch(() => ({}));
-
-                if (!response.ok) {
-                    throw new Error(
-                        response.status === 404
-                            ? "Trial not found."
-                            : typeof data.detail === "string"
-                                ? data.detail
-                                : "Failed to load trial details."
-                    );
-                }
+                const data = await requestJson(`/api/trials/${trialId}/details`, {
+                    signal: controller.signal,
+                    fallbackMessage: "Failed to load trial details."
+                });
 
                 setResult({ key: requestKey, data, error: "" });
                 lastStatus = data.status;
+
+                // Failed trials also show their activity, which explains why
+                // the execution stopped.
+                if (data.status === "failed") setLiveTrialId(trialId);
 
                 if (isTrialActive(data.status)) {
                     setLiveTrialId(trialId);
@@ -284,14 +283,19 @@ export default function TrialDetails({ trialId, backQuery }) {
                 if (err.name === "AbortError") return;
 
                 // Keep previously loaded details visible if a refresh fails.
+                const notFound = err.status === 404;
+
                 setResult((previous) => ({
                     key: requestKey,
-                    data: previous?.key === requestKey ? previous.data : null,
-                    error: err.message || "Failed to load trial details."
+                    data: previous?.key === requestKey && !notFound ? previous.data : null,
+                    error: notFound
+                        ? `Trial #${trialId} was not found. It may have been deleted.`
+                        : err.message || "Failed to load trial details.",
+                    notFound
                 }));
 
                 // Keep refreshing an active trial after a transient failure.
-                if (isTrialActive(lastStatus)) {
+                if (!notFound && isTrialActive(lastStatus)) {
                     timeoutId = setTimeout(fetchDetails, ACTIVE_POLL_MS);
                 }
             }
@@ -317,7 +321,7 @@ export default function TrialDetails({ trialId, backQuery }) {
         return (
             <div style={{ textAlign: "left" }}>
                 {backLink}
-                <p style={{ color: "red" }}>Invalid trial ID.</p>
+                <ErrorState message={`"${trialId}" is not a valid trial ID.`} />
             </div>
         );
     }
@@ -331,14 +335,16 @@ export default function TrialDetails({ trialId, backQuery }) {
             <div style={{ textAlign: "left" }}>
                 {backLink}
                 {error ? (
-                    <>
-                        <p style={{ color: "red" }}>{error}</p>
-                        <button onClick={() => setReloadCount((c) => c + 1)}>
-                            Retry
-                        </button>
-                    </>
+                    <ErrorState
+                        message={error}
+                        onRetry={
+                            current?.notFound
+                                ? undefined
+                                : () => setReloadCount((c) => c + 1)
+                        }
+                    />
                 ) : (
-                    <p>Loading trial details...</p>
+                    <LoadingState message="Loading trial details..." />
                 )}
             </div>
         );
@@ -366,9 +372,9 @@ export default function TrialDetails({ trialId, backQuery }) {
             <StatusNotice status={details.status} />
 
             {error && (
-                <p style={{ color: "red" }}>
-                    Unable to refresh trial details: {error}
-                </p>
+                <ErrorState
+                    message={`Unable to refresh trial details: ${error} Showing the last loaded details.`}
+                />
             )}
 
             <div style={{ marginBottom: "12px" }}>
@@ -394,7 +400,11 @@ export default function TrialDetails({ trialId, backQuery }) {
 
             {liveTrialId === trialId && (
                 <section style={{ borderTop: "1px solid var(--border)", padding: "20px 0" }}>
-                    <TrialActivity key={trialId} trialId={Number(trialId)} />
+                    <TrialActivity
+                        key={trialId}
+                        trialId={Number(trialId)}
+                        status={details.status}
+                    />
                 </section>
             )}
 
@@ -489,15 +499,17 @@ export default function TrialDetails({ trialId, backQuery }) {
                                         : ""}
                                 </small>
                             </p>
-                            <Field label="Question" value={testimony.question} />
-                            <Field label="Response" value={testimony.response} />
+                            <div className="testimony-qa">
+                                <Field label="Question" value={testimony.question} />
+                                <Field label="Response" value={testimony.response} />
+                            </div>
                             <Field label="Knowledge status" value={testimony.knowledge_status} />
                             <ValueList
                                 label="Supporting evidence"
                                 value={testimony.supporting_evidence}
                             />
                             {testimony.contradicts_previous_statement && (
-                                <p style={{ color: "#dc2626" }}>
+                                <p className="flag-contradiction">
                                     <strong>Contradicts the witness's previous statement.</strong>
                                 </p>
                             )}
@@ -511,8 +523,10 @@ export default function TrialDetails({ trialId, backQuery }) {
                     <EmptyNote>No arguments recorded for this trial.</EmptyNote>
                 ) : (
                     <>
-                        <ArgumentGroup title="Prosecution" items={prosecution} />
-                        <ArgumentGroup title="Defense" items={defense} />
+                        <div className="side-by-side">
+                            <ArgumentGroup title="Prosecution" items={prosecution} side="prosecution" />
+                            <ArgumentGroup title="Defense" items={defense} side="defense" />
+                        </div>
                         {otherArguments.length > 0 && (
                             <ArgumentGroup title="Other" items={otherArguments} />
                         )}
