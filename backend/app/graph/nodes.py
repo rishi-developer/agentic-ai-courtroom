@@ -1,42 +1,32 @@
 from app.graph.state import CourtroomState
-
 from app.agents.prosecutor import prosecutor_agent
 from app.agents.defense import defense_agent
 from app.agents.evidence_analyst import evidence_analyst_agent
-
+from app.services.verdict_service import save_verdict
+from app.services.trial_persistence_service import save_argument
+from app.tools.evidence_tools import get_case_evidence
+from app.tools.witness_tools import get_case_witnesses
+from app.database.connection import AsyncSessionLocal
+from app.services.trial_persistence_service import save_testimony
+from app.agents.witness import witness_agent
+from app.agents.judge import judge_evaluation_agent
+from app.agents.judge import answer_user_question
+from app.graph.limits import MAX_QUESTIONS_PER_SIDE
+from sqlalchemy import select
+from app.models.trial import Trial
 from app.tools.case_tools import (
     get_case_details,
     get_case_suspects
 )
-
-from app.services.verdict_service import save_verdict
-
-from app.services.trial_persistence_service import save_argument
-
-from app.tools.evidence_tools import get_case_evidence
-
-from app.tools.witness_tools import get_case_witnesses
-from app.database.connection import AsyncSessionLocal
-from app.services.trial_persistence_service import save_testimony
-
-from app.agents.witness import witness_agent
-from app.agents.judge import judge_evaluation_agent
-from app.agents.judge import answer_user_question
-
-from app.graph.limits import MAX_QUESTIONS_PER_SIDE
-
 from app.graph.limits import (
     MAX_DEBATE_ROUNDS,
     MAX_INVESTIGATION_CYCLES
 )
-
 from app.agents.judge import (
     judge_evaluation_agent,
     generate_final_verdict
 )
 
-from sqlalchemy import select
-from app.models.trial import Trial
 
 def can_start_another_round(state: CourtroomState) -> bool:
     return state["current_round"] < MAX_DEBATE_ROUNDS
