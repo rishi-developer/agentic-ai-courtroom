@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" role="img" aria-label="Defense Counsel">
+<title>Defense Counsel</title>
+<defs>
+<radialGradient id="dbg" cx="35%" cy="25%" r="85%"><stop offset="0" stop-color="#22314f"/><stop offset=".6" stop-color="#121b2e"/><stop offset="1" stop-color="#080c16"/></radialGradient>
+<linearGradient id="dwood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a2f1c"/><stop offset="1" stop-color="#22140b"/></linearGradient>
+<radialGradient id="dskin" cx="38%" cy="35%" r="75%"><stop offset="0" stop-color="#a86e4a"/><stop offset="1" stop-color="#7d4c30"/></radialGradient>
+<linearGradient id="drim" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#e6c27a" stop-opacity=".85"/><stop offset=".35" stop-color="#e6c27a" stop-opacity="0"/></linearGradient>
+<radialGradient id="dvig" cx="50%" cy="45%" r="70%"><stop offset=".65" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".55"/></radialGradient>
+</defs>
+<rect width="240" height="240" fill="url(#dbg)"/>
+<path d="M44 240V96a76 76 0 0 1 152 0v144z" fill="url(#dwood)"/>
+<path d="M52 240V97a68 68 0 0 1 136 0v143" fill="none" stroke="#c9a45c" stroke-opacity=".55" stroke-width="1.5"/>
+<path d="M58 240V98a62 62 0 0 1 124 0v142" fill="none" stroke="#000" stroke-opacity=".25" stroke-width="1"/>
+<circle cx="120" cy="50" r="16" fill="#1f1611"/>
+<rect x="106" y="122" width="28" height="44" rx="10" fill="#7d4c30"/>
+<ellipse cx="86" cy="101" rx="6" ry="10" fill="#7d4c30"/>
+<ellipse cx="154" cy="101" rx="6" ry="10" fill="#7d4c30"/>
+<ellipse cx="120" cy="96" rx="34" ry="42" fill="url(#dskin)"/>
+<path d="M140 64c14 12 16 36 12 56-3 13-12 24-22 30 10-14 16-46 10-86z" fill="#000" opacity=".12"/>
+<path d="M98 90q8-5 16-1M126 89q8-4 16 1" fill="none" stroke="#3a2a20" stroke-width="2.6" stroke-linecap="round" opacity=".75"/>
+<ellipse cx="106" cy="98" rx="4.2" ry="2.6" fill="#1d130e" opacity=".85"/>
+<ellipse cx="134" cy="98" rx="4.2" ry="2.6" fill="#1d130e" opacity=".85"/>
+<path d="M120 101q-4 12 0 16q3 1 5-1" fill="none" stroke="#7d4c30" stroke-width="2" stroke-linecap="round"/>
+<path d="M110 127q10 4 20 0" fill="none" stroke="#7a4a3a" stroke-width="2.2" stroke-linecap="round" opacity=".8"/>
+<path d="M84 100c-6-38 12-56 36-56s42 18 36 56c-2-18-8-30-18-36-10 6-28 8-42 4-6 8-10 18-12 32z" fill="#241913"/>
+<g fill="none" stroke="#d4b06a" stroke-width="1.6"><circle cx="106" cy="98" r="9"/><circle cx="134" cy="98" r="9"/><path d="M115 97q5-3 10 0M97 96l-10-3M143 96l10-3"/></g>
+<path d="M20 240c4-46 34-70 100-74 66 4 96 28 100 74z" fill="#1c2942"/>
+<path d="M102 164q18 22 36 0l-4 20q-14 10-28 0z" fill="#efe6d2"/>
+<path d="M104 166q16 16 32 0" fill="none" stroke="#d4b06a" stroke-width="1.4"/>
+<path d="M102 164l-20 14 26 62 8-50zM138 164l20 14-26 62-8-50z" fill="#14203a"/>
+<path d="M88 76c-6 14-6 34 2 50" fill="none" stroke="url(#drim)" stroke-width="3" stroke-linecap="round"/>
+<path d="M26 240c4-34 22-56 60-64" fill="none" stroke="#e6c27a" stroke-opacity=".35" stroke-width="2.5" stroke-linecap="round"/>
+<rect width="240" height="240" fill="url(#dvig)"/>
+</svg>

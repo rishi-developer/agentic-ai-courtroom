@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" role="img" aria-label="Prosecuting Counsel">
+<title>Prosecuting Counsel</title>
+<defs>
+<radialGradient id="pbg" cx="35%" cy="25%" r="85%"><stop offset="0" stop-color="#22314f"/><stop offset=".6" stop-color="#121b2e"/><stop offset="1" stop-color="#080c16"/></radialGradient>
+<linearGradient id="pwood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a2f1c"/><stop offset="1" stop-color="#22140b"/></linearGradient>
+<radialGradient id="pskin" cx="38%" cy="35%" r="75%"><stop offset="0" stop-color="#d8a27c"/><stop offset="1" stop-color="#a8714f"/></radialGradient>
+<linearGradient id="prim" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#e6c27a" stop-opacity=".85"/><stop offset=".35" stop-color="#e6c27a" stop-opacity="0"/></linearGradient>
+<radialGradient id="pvig" cx="50%" cy="45%" r="70%"><stop offset=".65" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".55"/></radialGradient>
+</defs>
+<rect width="240" height="240" fill="url(#pbg)"/>
+<path d="M44 240V96a76 76 0 0 1 152 0v144z" fill="url(#pwood)"/>
+<path d="M52 240V97a68 68 0 0 1 136 0v143" fill="none" stroke="#c9a45c" stroke-opacity=".55" stroke-width="1.5"/>
+<path d="M58 240V98a62 62 0 0 1 124 0v142" fill="none" stroke="#000" stroke-opacity=".25" stroke-width="1"/>
+
+<rect x="106" y="122" width="28" height="44" rx="10" fill="#a8714f"/>
+<ellipse cx="86" cy="101" rx="6" ry="10" fill="#a8714f"/>
+<ellipse cx="154" cy="101" rx="6" ry="10" fill="#a8714f"/>
+<ellipse cx="120" cy="96" rx="34" ry="42" fill="url(#pskin)"/>
+<path d="M140 64c14 12 16 36 12 56-3 13-12 24-22 30 10-14 16-46 10-86z" fill="#000" opacity=".12"/>
+<path d="M98 90q8-5 16-1M126 89q8-4 16 1" fill="none" stroke="#3a2a20" stroke-width="2.6" stroke-linecap="round" opacity=".75"/>
+<ellipse cx="106" cy="98" rx="4.2" ry="2.6" fill="#2a1d16" opacity=".85"/>
+<ellipse cx="134" cy="98" rx="4.2" ry="2.6" fill="#2a1d16" opacity=".85"/>
+<path d="M120 101q-4 12 0 16q3 1 5-1" fill="none" stroke="#a8714f" stroke-width="2" stroke-linecap="round"/>
+<path d="M110 127q10 4 20 0" fill="none" stroke="#7a4a3a" stroke-width="2.2" stroke-linecap="round" opacity=".8"/>
+<path d="M85 96c-4-34 14-50 36-50 24 0 38 16 35 46-6-14-14-22-26-24-10 2-22 0-32-4-6 8-10 18-13 32z" fill="#2b1d15"/>
+
+<path d="M20 240c4-46 34-70 100-74 66 4 96 28 100 74z" fill="#2a2e37"/>
+<path d="M104 164l16 40 16-40z" fill="#f4f1ea"/>
+<path d="M116 172h8l3 8-7 40-7-40z" fill="#6c1d29"/>
+<path d="M104 164l-20 14 22 62 14-36zM136 164l20 14-22 62-14-36z" fill="#1d2027"/>
+<path d="M150 196l12 2" stroke="#c9a45c" stroke-width="2" stroke-linecap="round"/>
+<path d="M88 76c-6 14-6 34 2 50" fill="none" stroke="url(#prim)" stroke-width="3" stroke-linecap="round"/>
+<path d="M26 240c4-34 22-56 60-64" fill="none" stroke="#e6c27a" stroke-opacity=".35" stroke-width="2.5" stroke-linecap="round"/>
+<rect width="240" height="240" fill="url(#pvig)"/>
+</svg>

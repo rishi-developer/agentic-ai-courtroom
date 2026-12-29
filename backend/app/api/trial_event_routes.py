@@ -9,6 +9,7 @@ from sqlalchemy import select
 from app.database.connection import AsyncSessionLocal
 from app.models.trial import Trial
 from app.models.trial_event import TrialEvent
+from app.services.live_dialogue import dialogue_relay
 
 router = APIRouter(
     prefix="/api/trials",
@@ -49,6 +50,19 @@ async def stream_trial_events(
         )
 
     async def event_generator():
+
+        # Live dialogue text (in-memory, not persisted) is delivered while
+        # the loop waits between database polls. Live events carry no
+        # "id:" line, so they never change the client's Last-Event-ID.
+        subscriber = dialogue_relay.subscribe(trial_id)
+
+        try:
+            async for chunk in _poll_events(subscriber):
+                yield chunk
+        finally:
+            dialogue_relay.unsubscribe(trial_id, subscriber)
+
+    async def _poll_events(subscriber):
 
         nonlocal last_sequence
 
@@ -110,7 +124,8 @@ async def stream_trial_events(
             ):
                 break
 
-            await asyncio.sleep(1)
+            async for live_chunk in _live_events(subscriber.queue, 1.0):
+                yield live_chunk
 
     return StreamingResponse(
         event_generator(),
@@ -121,3 +136,22 @@ async def stream_trial_events(
             "X-Accel-Buffering": "no"
         }
     )
+
+
+async def _live_events(queue: asyncio.Queue, wait_seconds: float):
+    """Yield live dialogue events for up to ``wait_seconds`` (the poll interval)."""
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + wait_seconds
+
+    while True:
+        remaining = deadline - loop.time()
+        if remaining <= 0:
+            return
+        try:
+            item = await asyncio.wait_for(queue.get(), remaining)
+        except asyncio.TimeoutError:
+            return
+        yield (
+            f"event: {item['event']}\n"
+            f"data: {json.dumps(item['data'])}\n\n"
+        )

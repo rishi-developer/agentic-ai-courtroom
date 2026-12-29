@@ -1,7 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useTrialEvents } from "../hooks/useTrialEvents";
+import { castFor } from "../utils/courtroomCast";
+import { buildTranscript, latestRound } from "../utils/dialogue";
 import { describeEvent, describeFailure, phaseLabel } from "../utils/trialStages";
+import "../styles/courtroom-theme.css";
+import CourtroomStage from "./CourtroomStage";
 import { Notice } from "./Feedback";
+import ProceedingsTimeline from "./ProceedingsTimeline";
 import TrialProgress from "./TrialProgress";
 import UserInteraction from "./userInteraction";
 
@@ -9,32 +14,7 @@ import UserInteraction from "./userInteraction";
 // interrupted (e.g. a server restart); the notice says so without guessing.
 const STALE_AFTER_MS = 3 * 60 * 1000;
 
-const CONNECTION_LABELS = {
-    connecting: "Connecting...",
-    open: "Live",
-    reconnecting: "Reconnecting...",
-    closed: "Disconnected",
-    ended: "Up to date"
-};
-
 const EXECUTING = ["pending", "running", "in_progress"];
-
-function EventDetails({ event }) {
-    if (event.type === "judge_answer") {
-        return (
-            <div className="event-qa">
-                {event.question && <p><strong>Question:</strong> {event.question}</p>}
-                {event.answer && <p><strong>Answer:</strong> {event.answer}</p>}
-            </div>
-        );
-    }
-
-    if (event.type === "trial_failed") {
-        return <p className="event-message">{describeFailure(event.error_code)}</p>;
-    }
-
-    return event.message ? <p className="event-message">{event.message}</p> : null;
-}
 
 // `status` (optional) is the trial status reported by the backend; it gates
 // the user action and lets the view describe the trial accurately.
@@ -42,6 +22,7 @@ export default function TrialActivity({ trialId, status: reportedStatus, onStatu
 
     const {
         events,
+        drafts,
         connection,
         error,
         lastEventAt,
@@ -51,25 +32,11 @@ export default function TrialActivity({ trialId, status: reportedStatus, onStatu
     } = useTrialEvents(trialId, { status: reportedStatus });
 
     const [now, setNow] = useState(() => Date.now());
-    const logRef = useRef(null);
-    const stickToBottom = useRef(true);
 
     useEffect(() => {
         const intervalId = setInterval(() => setNow(Date.now()), 30000);
         return () => clearInterval(intervalId);
     }, []);
-
-    // Follow new events unless the user scrolled up to read earlier ones.
-    useEffect(() => {
-        const log = logRef.current;
-        if (log && stickToBottom.current) log.scrollTop = log.scrollHeight;
-    }, [events.length]);
-
-    const handleScroll = () => {
-        const log = logRef.current;
-        if (!log) return;
-        stickToBottom.current = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
-    };
 
     // The status poll can lag behind the event stream: once an event after the
     // pause has arrived (e.g. user_interaction_completed), the trial resumed.
@@ -92,43 +59,60 @@ export default function TrialActivity({ trialId, status: reportedStatus, onStatu
     const stale = executing && now - lastEventAt > STALE_AFTER_MS;
     const minutesQuiet = Math.floor((now - lastEventAt) / 60000);
 
-    return (
-        <div className="trial-activity">
-            <div className="activity-header">
-                <h2>Courtroom Activity</h2>
+    const entries = buildTranscript(events, drafts);
+    const speaking = [...drafts].reverse().find((draft) => !draft.interrupted && !draft.finished);
+    const activeSpeaker = !failed && !completed ? speaking?.speaker : null;
+    const activePerson = activeSpeaker ? castFor(activeSpeaker, speaking) : null;
+    const witnessCalled = events.some((event) => describeEvent(event).phase === "witnesses");
 
-                <span className={`connection connection-${connection}`} role="status">
-                    <span className="connection-dot" aria-hidden="true" />
-                    {CONNECTION_LABELS[connection]}
-                </span>
+    // While an agent is speaking, its step is the current stage.
+    const livePhase = activeSpeaker
+        ? describeEvent({ type: "trial_update", node: speaking.node }).phase
+        : null;
+
+    const stageLabel = failed
+        ? "Stopped (execution failed)"
+        : completed
+            ? "Trial completed"
+            : status === "waiting_for_user"
+                ? phaseLabel("user") + " — the courtroom is paused"
+                : livePhase || latestInfo
+                    ? phaseLabel(livePhase || latestInfo.phase)
+                    : "Not started yet";
+
+    return (
+        <div className="trial-activity courtroom">
+            <div className="courtroom-heading">
+                <h2>Courtroom Activity</h2>
+                {error && connection !== "ended" && connection === "closed" && (
+                    <button type="button" className="court-button-quiet" onClick={reconnect}>
+                        Reconnect
+                    </button>
+                )}
             </div>
 
             {error && connection !== "ended" && (
                 <Notice tone={connection === "closed" ? "error" : "warning"}>
                     {error}
-                    {connection === "closed" && (
-                        <>
-                            {" "}
-                            <button type="button" onClick={reconnect}>
-                                Reconnect
-                            </button>
-                        </>
-                    )}
                 </Notice>
             )}
 
-            <div className="activity-summary">
+            <CourtroomStage
+                trialId={trialId}
+                entries={entries}
+                activeSpeaker={activeSpeaker}
+                status={status}
+                stageLabel={stageLabel}
+                round={latestRound(entries)}
+                connection={connection}
+                executing={executing}
+                concluded={completed || failed}
+                witnessCalled={witnessCalled}
+            />
+
+            <div className="activity-summary court-summary">
                 <p>
-                    <strong>Current stage:</strong>{" "}
-                    {failed
-                        ? "Stopped (execution failed)"
-                        : completed
-                            ? "Trial completed"
-                            : status === "waiting_for_user"
-                                ? phaseLabel("user") + " — the courtroom is paused"
-                                : latestInfo
-                                    ? phaseLabel(latestInfo.phase)
-                                    : "Not started yet"}
+                    <strong>Current stage:</strong> {stageLabel}
                 </p>
                 {latestInfo && (
                     <p>
@@ -139,9 +123,11 @@ export default function TrialActivity({ trialId, status: reportedStatus, onStatu
                 {executing && (
                     <p className="activity-working" role="status">
                         <span className="spinner" aria-hidden="true" />
-                        {status === "pending"
-                            ? "Waiting for the courtroom to start..."
-                            : "The courtroom is working on the next step..."}
+                        {activePerson
+                            ? `${activePerson.name} is ${activeSpeaker === "witness" ? "testifying" : "addressing the court"}...`
+                            : status === "pending"
+                                ? "Waiting for the courtroom to start..."
+                                : "The courtroom is working on the next step..."}
                     </p>
                 )}
             </div>
@@ -165,8 +151,6 @@ export default function TrialActivity({ trialId, status: reportedStatus, onStatu
                 </Notice>
             )}
 
-            <TrialProgress events={events} status={status} />
-
             <UserInteraction
                 interaction={userInteraction}
                 interactionId={userInteractionId}
@@ -175,39 +159,19 @@ export default function TrialActivity({ trialId, status: reportedStatus, onStatu
                 onStatusRefresh={onStatusRefresh}
             />
 
-            {events.length === 0 ? (
-                <p className="feedback-empty">
-                    {connection === "connecting" || connection === "reconnecting"
+            <ProceedingsTimeline
+                entries={entries}
+                emptyText={
+                    connection === "connecting" || connection === "reconnecting"
                         ? "Waiting for courtroom events..."
-                        : "No courtroom events have been recorded yet."}
-                </p>
-            ) : (
-                <ol
-                    className="event-log"
-                    ref={logRef}
-                    onScroll={handleScroll}
-                    aria-label="Courtroom events"
-                >
-                    {events.map((event, index) => {
-                        const info = describeEvent(event);
+                        : "No courtroom events have been recorded yet."
+                }
+            />
 
-                        return (
-                            <li
-                                key={event.id || index}
-                                className={`event event-${event.type}${info.phase ? ` event-phase-${info.phase}` : ""}`}
-                            >
-                                <div className="event-heading">
-                                    {info.phase && (
-                                        <span className="event-tag">{phaseLabel(info.phase)}</span>
-                                    )}
-                                    <strong>{info.title}</strong>
-                                </div>
-                                <EventDetails event={event} />
-                            </li>
-                        );
-                    })}
-                </ol>
-            )}
+            <details className="court-progress" open>
+                <summary>Trial progress by phase</summary>
+                <TrialProgress events={events} status={status} />
+            </details>
         </div>
     );
 }

@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" role="img" aria-label="Presiding Judge">
+<title>Presiding Judge</title>
+<defs>
+<radialGradient id="jbg" cx="35%" cy="25%" r="85%"><stop offset="0" stop-color="#22314f"/><stop offset=".6" stop-color="#121b2e"/><stop offset="1" stop-color="#080c16"/></radialGradient>
+<linearGradient id="jwood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a2f1c"/><stop offset="1" stop-color="#22140b"/></linearGradient>
+<radialGradient id="jskin" cx="38%" cy="35%" r="75%"><stop offset="0" stop-color="#e2b796"/><stop offset="1" stop-color="#b98565"/></radialGradient>
+<linearGradient id="jrim" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#e6c27a" stop-opacity=".85"/><stop offset=".35" stop-color="#e6c27a" stop-opacity="0"/></linearGradient>
+<radialGradient id="jvig" cx="50%" cy="45%" r="70%"><stop offset=".65" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".55"/></radialGradient>
+</defs>
+<rect width="240" height="240" fill="url(#jbg)"/>
+<path d="M44 240V96a76 76 0 0 1 152 0v144z" fill="url(#jwood)"/>
+<path d="M52 240V97a68 68 0 0 1 136 0v143" fill="none" stroke="#c9a45c" stroke-opacity=".55" stroke-width="1.5"/>
+<path d="M58 240V98a62 62 0 0 1 124 0v142" fill="none" stroke="#000" stroke-opacity=".25" stroke-width="1"/>
+
+<rect x="106" y="122" width="28" height="44" rx="10" fill="#b98565"/>
+<ellipse cx="86" cy="101" rx="6" ry="10" fill="#b98565"/>
+<ellipse cx="154" cy="101" rx="6" ry="10" fill="#b98565"/>
+<ellipse cx="120" cy="96" rx="34" ry="42" fill="url(#jskin)"/>
+<path d="M140 64c14 12 16 36 12 56-3 13-12 24-22 30 10-14 16-46 10-86z" fill="#000" opacity=".12"/>
+<path d="M98 90q8-5 16-1M126 89q8-4 16 1" fill="none" stroke="#3a2a20" stroke-width="2.6" stroke-linecap="round" opacity=".75"/>
+<ellipse cx="106" cy="98" rx="4.2" ry="2.6" fill="#2a1d16" opacity=".85"/>
+<ellipse cx="134" cy="98" rx="4.2" ry="2.6" fill="#2a1d16" opacity=".85"/>
+<path d="M120 101q-4 12 0 16q3 1 5-1" fill="none" stroke="#b98565" stroke-width="2" stroke-linecap="round"/>
+<path d="M110 127q10 4 20 0" fill="none" stroke="#7a4a3a" stroke-width="2.2" stroke-linecap="round" opacity=".8"/>
+<path d="M86 94c-3-30 14-44 34-44 22 0 37 14 36 44-4-12-9-18-16-21-12-5-30-5-41 1-7 4-11 10-13 20z" fill="#cfc9bf"/><path d="M86 94c0-10 2-18 6-24-2 8-2 16-1 24z" fill="#a9a399"/>
+
+<path d="M20 240c4-46 34-70 100-74 66 4 96 28 100 74z" fill="#12141a"/>
+<path d="M58 240c2-30 10-50 30-62M182 240c-2-30-10-50-30-62M120 200v40" stroke="#2a2e38" stroke-width="2" fill="none"/>
+<path d="M98 166l22 26 22-26-6-4-16 18-16-18z" fill="#1d2029"/>
+<path d="M111 170h8v34l-4 3-4-3zM121 170h8v34l-4 3-4-3z" fill="#f1ebdd"/>
+<path d="M104 166q16 10 32 0" fill="none" stroke="#f1ebdd" stroke-width="5" stroke-linecap="round"/>
+<path d="M88 76c-6 14-6 34 2 50" fill="none" stroke="url(#jrim)" stroke-width="3" stroke-linecap="round"/>
+<path d="M26 240c4-34 22-56 60-64" fill="none" stroke="#e6c27a" stroke-opacity=".35" stroke-width="2.5" stroke-linecap="round"/>
+<rect width="240" height="240" fill="url(#jvig)"/>
+</svg>

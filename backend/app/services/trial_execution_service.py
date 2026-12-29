@@ -7,6 +7,12 @@ from app.graph.courtroom_graph import compile_courtroom_graph
 from app.core.context import trial_id_var
 from app.core.errors import TrialRequestError, classify_exception
 from app.core.metrics import metrics
+from app.services.live_dialogue import (
+    StatementStreamCallback,
+    dialogue_fields,
+    dialogue_relay,
+    speaker_info,
+)
 from app.services.trial_event_service import publish_trial_event
 from app.services.trial_status_service import (
     EXECUTING_STATUSES,
@@ -234,90 +240,149 @@ async def _stream_graph(trial_id: int, graph_input, user_response: dict) -> bool
     interrupted = False
     last_update = time.perf_counter()
 
-    async for checkpointer in get_checkpointer():
+    try:
+        async for checkpointer in get_checkpointer():
 
-        graph = compile_courtroom_graph(
-            checkpointer=checkpointer
-        )
+            graph = compile_courtroom_graph(
+                checkpointer=checkpointer
+            )
 
-        async for update in graph.astream(
-            graph_input,
-            config=config,
-            stream_mode="updates"
-        ):
+            # "updates" is the completed-node output published below, as
+            # before. "tasks" (node started) feeds the in-memory live dialogue
+            # relay; "messages" makes LangChain stream the model calls, whose
+            # final statements StatementStreamCallback relays (live_dialogue.py).
+            async for item in graph.astream(
+                graph_input,
+                config={
+                    **config,
+                    "callbacks": [StatementStreamCallback(trial_id)],
+                },
+                stream_mode=GRAPH_STREAM_MODES
+            ):
+                mode, update = _split_stream_item(item)
 
-            # Detect LangGraph interrupt
-            if "__interrupt__" in update:
-                interrupted = True
-
-                for interruption in update["__interrupt__"]:
-                    await publish_trial_event(
-                        trial_id=trial_id,
-                        event_type="user_interaction_required",
-                        payload=interruption.value
-                    )
-
-                continue
-
-            for node_name, node_output in update.items():
-
-                # Nodes run one after another, so the time since the previous
-                # update is this node's duration (including its checkpoint).
-                now = time.perf_counter()
-                metrics.observe("node_duration", now - last_update, node=node_name)
-                logger.info(
-                    "Trial %s node %s completed in %.2fs",
-                    trial_id, node_name, now - last_update,
-                )
-                last_update = now
-
-                if not isinstance(node_output, dict):
+                if mode == "tasks":
+                    _relay_task_start(trial_id, update)
                     continue
 
-                stage = node_output.get("current_stage", node_name)
+                if mode == "messages":
+                    continue  # tokens are relayed by StatementStreamCallback
 
-                # Publish the user's interaction completion.
-                if node_name == "user_interaction":
-                    await publish_trial_event(
-                        trial_id=trial_id,
-                        event_type="user_interaction_completed",
-                        payload={
-                            "stage": stage,
-                            "action": user_response.get("action"),
-                            "message": "User interaction completed."
-                        }
-                    )
+                if mode != "updates" or not isinstance(update, dict):
+                    continue
 
-                # Publish the judge's answer separately.
-                elif node_name == "answer_user_question":
-                    await publish_trial_event(
-                        trial_id=trial_id,
-                        event_type="judge_answer",
-                        payload={
-                            "stage": stage,
-                            "question": user_response.get("question"),
-                            "answer": (node_output.get("user_input") or {}).get("answer"),
-                            "message": "Judge answered the user's question."
-                        }
-                    )
+                was_interrupt, last_update = await _publish_update(
+                    trial_id, update, user_response, last_update
+                )
+                interrupted = interrupted or was_interrupt
 
-                else:
-                    await publish_trial_event(
-                        trial_id=trial_id,
-                        event_type="trial_update",
-                        payload={
-                            "node": node_name,
-                            "stage": stage,
-                            "message": (
-                                f"{node_name.replace('_', ' ').title()} "
-                                "completed"
-                            )
-                        }
-                    )
-
-        break
+            break
+    finally:
+        dialogue_relay.finish(trial_id)
 
     return interrupted
+
+
+GRAPH_STREAM_MODES = ["updates", "tasks", "messages"]
+
+
+def _split_stream_item(item):
+    """(mode, payload) for multi-mode streams; a bare dict is an update."""
+    if isinstance(item, tuple) and len(item) == 2 and isinstance(item[0], str):
+        return item
+    return "updates", item
+
+
+def _relay_task_start(trial_id: int, task) -> None:
+    # A task-start payload has "input"; the task-result payload has "result".
+    if not isinstance(task, dict) or "input" not in task or "result" in task:
+        return
+    node = task.get("name")
+    info = speaker_info(node, task.get("input"))
+    if info:
+        dialogue_relay.begin(trial_id, str(task.get("id")), node, info)
+
+
+async def _publish_update(trial_id, update, user_response, last_update) -> tuple[bool, float]:
+    """Publish one completed-node update.
+
+    Returns (was_interrupt, last_update) so node durations are measured
+    exactly as before.
+    """
+    # Detect LangGraph interrupt
+    if "__interrupt__" in update:
+        for interruption in update["__interrupt__"]:
+            await publish_trial_event(
+                trial_id=trial_id,
+                event_type="user_interaction_required",
+                payload=interruption.value
+            )
+
+        return True, last_update
+
+    for node_name, node_output in update.items():
+
+        # Nodes run one after another, so the time since the previous
+        # update is this node's duration (including its checkpoint).
+        now = time.perf_counter()
+        metrics.observe("node_duration", now - last_update, node=node_name)
+        logger.info(
+            "Trial %s node %s completed in %.2fs",
+            trial_id, node_name, now - last_update,
+        )
+        last_update = now
+
+        if not isinstance(node_output, dict):
+            continue
+
+        stage = node_output.get("current_stage", node_name)
+
+        # Publish the user's interaction completion.
+        if node_name == "user_interaction":
+            await publish_trial_event(
+                trial_id=trial_id,
+                event_type="user_interaction_completed",
+                payload={
+                    "stage": stage,
+                    "action": user_response.get("action"),
+                    "message": "User interaction completed."
+                }
+            )
+
+        # Publish the judge's answer separately.
+        elif node_name == "answer_user_question":
+            await publish_trial_event(
+                trial_id=trial_id,
+                event_type="judge_answer",
+                payload={
+                    "stage": stage,
+                    "question": user_response.get("question"),
+                    "answer": (node_output.get("user_input") or {}).get("answer"),
+                    "message": "Judge answered the user's question."
+                }
+            )
+
+        else:
+            # Speaking nodes also carry the completed agent output
+            # (additive fields); other payloads are unchanged.
+            utterance = dialogue_relay.active(trial_id, node_name)
+            await publish_trial_event(
+                trial_id=trial_id,
+                event_type="trial_update",
+                payload={
+                    "node": node_name,
+                    "stage": stage,
+                    "message": (
+                        f"{node_name.replace('_', ' ').title()} "
+                        "completed"
+                    ),
+                    **dialogue_fields(node_name, node_output, utterance),
+                }
+            )
+            if utterance is not None:
+                dialogue_relay.finish(trial_id, utterance.stream_id)
+
+    return False, last_update
 
 
 async def _record_failure(trial_id: int, exc: BaseException | None, kind: str):
